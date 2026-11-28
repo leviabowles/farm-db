@@ -36,12 +36,15 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True
     )
-    # transaction_id is not required in the serializer - we'll set it in the view
-    # or pass it via context
+    field = serializers.PrimaryKeyRelatedField(
+        queryset=Field.objects.all(),
+        required=False,
+        allow_null=True
+    )
     
     class Meta:
         model = TransactionLineItem
-        fields = ['id', 'account', 'account_id', 'field_year_crop', 'transaction', 'amount']
+        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field', 'transaction', 'amount']
         read_only_fields = ['account', 'transaction']
     
     def create(self, validated_data):
@@ -236,9 +239,10 @@ class TxSerializer(serializers.ModelSerializer):
             logger.debug(f"Creating {len(line_items_data)} line item(s) with field_year_crop")
             from decimal import Decimal
             for line_item_data in line_items_data:
-                # Get account and field_year_crop from the data
+                # Get fields from the data
                 account = line_item_data.get('account')
                 field_year_crop = line_item_data.get('field_year_crop')
+                field = line_item_data.get('field')
                 amount = line_item_data.get('amount')
                 
                 if amount and account:
@@ -246,9 +250,10 @@ class TxSerializer(serializers.ModelSerializer):
                         transaction=transaction,
                         account=account,
                         field_year_crop=field_year_crop,
+                        field=field,
                         amount=Decimal(str(amount))
                     )
-                    logger.debug(f"Created line item: id={line_item.id}, account_id={account.id}, field_year_crop_id={field_year_crop.id if field_year_crop else None}, amount={amount}")
+                    logger.debug(f"Created line item: id={line_item.id}, account_id={account.id}, field_year_crop_id={field_year_crop.id if field_year_crop else None}, field_id={field.id if field else None}, amount={amount}")
             
             # Calculate totals for ledger entries
             line_items = TransactionLineItem.objects.filter(transaction=transaction)

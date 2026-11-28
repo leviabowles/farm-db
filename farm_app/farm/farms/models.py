@@ -250,13 +250,19 @@ class TransactionLineItem(models.Model):
 
     transaction = models.ForeignKey('Transaction', on_delete=models.CASCADE, related_name='line_items')
     account = models.ForeignKey('Account', on_delete=models.CASCADE)
-    field_year_crop = models.ForeignKey('AnnualCrop', on_delete=models.CASCADE, blank=True, null=True)
+    # Either field_year_crop OR field (or both) can be set
+    # field_year_crop: link to a specific field+year+crop combination (via AnnualCrop/field_year_crop table)
+    # field: link to just a field (for entries not tied to a specific crop/year)
+    field_year_crop = models.ForeignKey('AnnualCrop', on_delete=models.CASCADE, blank=True, null=True, db_column='field_year_crop_id')
+    field = models.ForeignKey('Field', on_delete=models.CASCADE, blank=True, null=True, db_column='field_id')
     amount = models.DecimalField(max_digits=15, decimal_places=2)
     create_date = models.DateTimeField(auto_now_add=True)
     update_date = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"Line for {self.transaction.id} - {self.account.name}: {self.amount}"
+        field_year_str = self.field_year_crop.field.field_name if self.field_year_crop else 'N/A'
+        field_str = self.field.field_name if self.field else 'N/A'
+        return f"Line for {self.transaction.id} - {self.account.name}: {self.amount} (Field: {field_year_str}/{field_str})"
 
     class Meta:
         managed = True
