@@ -2,7 +2,7 @@
 
 ## TransactionLineItem Table
 
-The `farms_transactionlineitem` table already supports field/year-crop per line item:
+The `farms_transactionlineitem` table supports field/year-crop per line item via the `field_year_crop_id` foreign key:
 
 ```sql
 CREATE TABLE `farms_transactionlineitem` (
@@ -23,61 +23,39 @@ CREATE TABLE `farms_transactionlineitem` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 ```
 
+## field_year_crop Table
+
+The `field_year_crop` lookup table (referenced by `field_year_crop_id`):
+
+```sql
+CREATE TABLE `field_year_crop` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `field_key` varchar(10) DEFAULT NULL,
+  `year_key` int DEFAULT NULL,
+  `crop_key` varchar(10) DEFAULT NULL,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `update_date` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `acres_planted` int DEFAULT NULL,
+  `total_bushels` decimal(15,2) DEFAULT NULL,
+  `field` int DEFAULT NULL,        -- Foreign key to `field` table
+  `crop` int DEFAULT NULL,        -- Foreign key to `crop` table
+  `planting_date` date DEFAULT NULL,
+  `harvest_date` date DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+```
+
+## Table Relationships
+
+```
+TransactionLineItem
+    → field_year_crop_id → field_year_crop
+                               → field (via `field` column)
+                               → crop (via `crop` column)
+```
+
 ## No DDL Changes Required
 
 The schema already supports:
 - `field_year_crop_id` foreign key per line item
-- Each line item can have its own field/year-crop or NULL
-
-## Current API Flow
-
-### Creating a Transaction with Line Items
-
-**Request:**
-```json
-POST /api/transactions/
-{
-    "trans_type": "debit",
-    "account": 297,
-    "memo": "Test transaction with line items",
-    "field": 346,
-    "year_key": 2025,
-    "line_items_create": [
-        {
-            "account": 297,
-            "field_year_crop": 1,
-            "amount": "100.00"
-        },
-        {
-            "account": 297,
-            "field_year_crop": 2,
-            "amount": "200.00"
-        },
-        {
-            "account": 297,
-            "field_year_crop": null,
-            "amount": "50.00"
-        }
-    ]
-}
-```
-
-**Response:**
-```json
-{
-    "id": 123,
-    "trans_type": "debit",
-    "account": {...},
-    "line_items": [...],
-    "ledger_entries": [...]
-}
-```
-
-### Ledger Entry Logic
-
-When line items are provided:
-- Each line item creates a `TransactionLineItem` record
-- Ledger entries are created to balance the transaction:
-  - Sum of positive amounts = total debit
-  - Sum of negative amounts = total credit
-  - Offset account entries are created to balance
+- Each line item can have its own field/year-crop or NULL (for non-field-related transactions)
