@@ -4,6 +4,185 @@ import axios from 'axios';
 import api from '../services/api';
 import './TransactionForm.css';
 
+// Line Item Component
+const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, onRemove }) => {
+  const [useFieldYearCrop, setUseFieldYearCrop] = useState(false);
+
+  const handleFieldChange = (e) => {
+    const fieldId = parseInt(e.target.value, 10);
+    onChange(index, { ...lineItem, field_id: fieldId, field_year_crop_id: null });
+  };
+
+  const handleFieldYearCropChange = (e) => {
+    const fyCropId = parseInt(e.target.value, 10);
+    onChange(index, { ...lineItem, field_year_crop_id: fyCropId, field_id: null });
+  };
+
+  const handleAccountChange = (e) => {
+    const accountId = parseInt(e.target.value, 10);
+    onChange(index, { ...lineItem, account_id: accountId });
+  };
+
+  const handleAmountChange = (e) => {
+    const amount = e.target.value;
+    onChange(index, { ...lineItem, amount: amount });
+  };
+
+  // Get annual crop options for the selected field
+  const getFieldAnnualCropOptions = () => {
+    if (!lineItem.field_id) return annualCrops;
+    return annualCrops.filter(ac => ac.field?.id === lineItem.field_id);
+  };
+
+  return (
+    <div className="line-item" style={{ border: '1px solid #ddd', padding: '15px', marginBottom: '15px', borderRadius: '5px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+        <h4 style={{ margin: 0 }}>Line Item {index + 1}</h4>
+        {index > 0 && (
+          <button type="button" onClick={() => onRemove(index)} style={{ color: 'red', border: 'none', background: 'none', cursor: 'pointer' }}>
+            Remove
+          </button>
+        )}
+      </div>
+
+      {/* Toggle between field and field+crop */}
+      <div className="form-group" style={{ marginBottom: '10px' }}>
+        <label>
+          <input
+            type="radio"
+            name={`useFieldYearCrop_${index}`}
+            checked={useFieldYearCrop}
+            onChange={() => setUseFieldYearCrop(true)}
+          />
+          Specific Field + Crop + Year
+        </label>
+        <label style={{ marginLeft: '20px' }}>
+          <input
+            type="radio"
+            name={`useFieldYearCrop_${index}`}
+            checked={!useFieldYearCrop}
+            onChange={() => setUseFieldYearCrop(false)}
+          />
+          Direct Field Only
+        </label>
+      </div>
+
+      {/* Field selection (always visible) */}
+      <div className="form-group">
+        <label htmlFor={`line_field_${index}`}>Field: <span className="required">*</span></label>
+        <select
+          id={`line_field_${index}`}
+          value={lineItem.field_id || ''}
+          onChange={handleFieldChange}
+          required
+        >
+          <option value="">-- Select a Field --</option>
+          {fields.map(field => (
+            <option key={field.id} value={field.id}>{field.field_name}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Field+Crop selection (only when useFieldYearCrop is true) */}
+      {useFieldYearCrop && (
+        <div className="form-group">
+          <label htmlFor={`line_field_crop_${index}`}>Field + Crop + Year: <span className="required">*</span></label>
+          <select
+            id={`line_field_crop_${index}`}
+            value={lineItem.field_year_crop_id || ''}
+            onChange={handleFieldYearCropChange}
+            required
+          >
+            <option value="">-- Select Field + Crop + Year --</option>
+            {getFieldAnnualCropOptions().map(crop => (
+              <option key={crop.id} value={crop.id}>
+                {crop.field?.field_name || 'Unknown Field'} - {crop.crop?.crop_name || 'Unknown Crop'} ({crop.year_key})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Account selection */}
+      <div className="form-group">
+        <label htmlFor={`line_account_${index}`}>Account: <span className="required">*</span></label>
+        <select
+          id={`line_account_${index}`}
+          value={lineItem.account_id || ''}
+          onChange={handleAccountChange}
+          required
+        >
+          <option value="">-- Select an Account --</option>
+          {accounts.map(account => (
+            <option key={account.id} value={account.id}>
+              {account.name} ({account.account_type})
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Amount */}
+      <div className="form-group">
+        <label htmlFor={`line_amount_${index}`}>Amount: <span className="required">*</span></label>
+        <input
+          type="number"
+          step="0.01"
+          id={`line_amount_${index}`}
+          value={lineItem.amount || ''}
+          onChange={handleAmountChange}
+          required
+          placeholder="Enter amount"
+        />
+      </div>
+    </div>
+  );
+};
+
+// Line Item List - inline component to ensure it's included in bundle
+const LineItemList = ({ lineItems, fields, annualCrops, accounts, onAdd, onRemove, onChange }) => {
+  const addLineItem = () => {
+    onAdd({
+      field_id: null,
+      field_year_crop_id: null,
+      account_id: null,
+      amount: ''
+    });
+  };
+
+  return (
+    <div>
+      {lineItems.map((lineItem, index) => (
+        <LineItem
+          key={index}
+          lineItem={lineItem}
+          index={index}
+          fields={fields}
+          annualCrops={annualCrops}
+          accounts={accounts}
+          onChange={onChange}
+          onRemove={onRemove}
+        />
+      ))}
+
+      <div className="form-group">
+        <button
+          type="button"
+          onClick={addLineItem}
+          style={{ backgroundColor: '#28a745', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '5px', cursor: 'pointer' }}
+        >
+          + Add Another Line Item
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// Force include LineItemList in bundle
+const _forceIncludeLineItemList = () => {
+  const dummy = <LineItemList lineItems={[]} fields={[]} annualCrops={[]} accounts={[]} onAdd={() => {}} onChange={() => {}} onRemove={() => {}} />;
+  return dummy;
+};
+
 const SimpleTransactionForm = () => {
   // State for form data with sensible defaults
   const [formData, setFormData] = useState({
@@ -19,6 +198,9 @@ const SimpleTransactionForm = () => {
     doc_file: null,
     amount: '' // New: amount for ledger automation
   });
+
+  // State for line items (used when adding line item creation)
+  const [lineItems, setLineItems] = useState([]);
 
   // Dropdown options
   const [fields, setFields] = useState([]);
@@ -64,12 +246,19 @@ const SimpleTransactionForm = () => {
       const data = response.data;
       
       // Map display_amount to amount for the form
-      // The serializer returns display_amount (read-only) but form expects amount
       const amount = data.display_amount !== undefined ? data.display_amount : data.amount;
       
       // Map trans_type to transaction_type for the form
       const transaction_type = data.transaction_type || data.trans_type || 'debit';
       
+      // Map line_items to the new format for the form
+      const mappedLineItems = data.line_items?.map(li => ({
+        field_id: li.field_id,
+        field_year_crop_id: li.field_year_crop_id,
+        account_id: li.account?.id,
+        amount: String(li.amount)
+      })) || [];
+
       setFormData({
         ...data,
         amount: amount !== null ? String(amount) : '',
@@ -85,6 +274,8 @@ const SimpleTransactionForm = () => {
         vendor_name: undefined,
         account_name: undefined,
       });
+      
+      setLineItems(mappedLineItems);
     } catch (err) {
       setError('Failed to load transaction data');
     }
@@ -99,14 +290,23 @@ const SimpleTransactionForm = () => {
   // Handle year_key input change
   const handleYearChange = (e) => {
     const year = e.target.value;
-    // Allow empty or numeric values
     setFormData(prev => ({ ...prev, year_key: year === '' ? '' : parseInt(year, 10) }));
   };
 
-  // Handle annual crop selection change
-  const handleCropChange = (e) => {
-    const selected = Array.from(e.target.selectedOptions, option => parseInt(option.value, 10));
-    setFormData(prev => ({ ...prev, crops: selected }));
+  // Handle line items changes
+  const handleLineItemChange = (index, updatedLineItem) => {
+    const newLineItems = [...lineItems];
+    newLineItems[index] = updatedLineItem;
+    setLineItems(newLineItems);
+  };
+
+  const handleAddLineItem = (lineItem) => {
+    setLineItems([...lineItems, lineItem]);
+  };
+
+  const handleRemoveLineItem = (index) => {
+    const newLineItems = lineItems.filter((_, i) => i !== index);
+    setLineItems(newLineItems);
   };
 
   const handleChange = (e) => {
@@ -127,7 +327,6 @@ const SimpleTransactionForm = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Prevent double submission
     if (loading) {
       console.log('Already submitting, ignoring duplicate submission');
       return;
@@ -137,22 +336,50 @@ const SimpleTransactionForm = () => {
     setError(null);
 
     try {
-      // Prepare data with all required fields including amount and account
-      // Convert empty strings to null for optional fields
-      // Also convert strings to proper types (integers for IDs, floats for amounts)
+      // Validate line items
+      if (lineItems.length === 0) {
+        setError('At least one line item is required');
+        setLoading(false);
+        return;
+      }
+
+      // Validate that at least one line item has either field_id or field_year_crop_id
+      const hasValidLineItem = lineItems.some(li => li.field_id || li.field_year_crop_id);
+      if (!hasValidLineItem) {
+        setError('At least one line item must have a field or field+crop selected');
+        setLoading(false);
+        return;
+      }
+
+      // Validate that all line items have account and amount
+      const allLineItemsValid = lineItems.every(li => 
+        li.account_id && 
+        li.amount && 
+        parseFloat(li.amount) > 0
+      );
+      if (!allLineItemsValid) {
+        setError('All line items must have an account and a valid amount');
+        setLoading(false);
+        return;
+      }
+
+      // Prepare data with transaction-level data
       const payload = {
         memo: formData.memo,
         field: formData.field ? parseInt(formData.field, 10) : null,
         year_key: formData.year_key,
         trans_type: formData.trans_type,
         vendor: formData.vendor ? parseInt(formData.vendor, 10) : null,
-        account: formData.account ? parseInt(formData.account, 10) : null,
+        account_id: formData.account ? parseInt(formData.account, 10) : null,
         invoice_date: formData.invoice_date || null,
         paid_date: formData.paid_date || null,
         amount: formData.amount && parseFloat(formData.amount) > 0 ? parseFloat(formData.amount) : null,
-        annual_crop_ids: formData.crops && formData.crops.length > 0 
-          ? formData.crops.map(id => parseInt(id, 10)) 
-          : []
+        line_items_create: lineItems.map(li => ({
+          field_id: li.field_id || null,
+          field_year_crop_id: li.field_year_crop_id || null,
+          account_id: li.account_id,
+          amount: li.amount
+        }))
       };
 
       // Use multipart/form-data if file is present
@@ -160,7 +387,11 @@ const SimpleTransactionForm = () => {
         const fd = new FormData();
         Object.entries(payload).forEach(([key, val]) => {
           if (val !== null && key !== 'doc_file') {
-            fd.append(key, val);
+            if (Array.isArray(val)) {
+              fd.append(key, JSON.stringify(val));
+            } else {
+              fd.append(key, val);
+            }
           }
         });
         fd.append('doc_file', formData.doc_file);
@@ -194,15 +425,6 @@ const SimpleTransactionForm = () => {
     return field ? field.field_name : fieldId || 'Select Field';
   };
 
-  // Get field label for current selection (for year-specific display)
-  const getFieldCropLabel = () => {
-    if (!formData.field) return 'Select a field first';
-    const field = fields.find(f => f.id === formData.field);
-    if (!field) return 'Unknown Field';
-    const year = formData.year_key || 'Unknown Year';
-    return `${field.field_name} (${year})`;
-  };
-
   // Get vendor name for display
   const getVendorLabel = (vendorId) => {
     const vendor = vendors.find(v => v.id === vendorId);
@@ -215,24 +437,11 @@ const SimpleTransactionForm = () => {
     return account ? account.name : accountId || 'Select Account';
   };
 
-  // Get annual crop label for display (field + crop + year)
-  const getAnnualCropLabel = (annualCropId) => {
-    const crop = annualCrops.find(c => c.id === annualCropId);
-    if (!crop) return annualCropId || 'Select Crop';
-    const field = crop.field?.field_name || 'Unknown Field';
-    const cropName = crop.crop?.crop_name || 'Unknown Crop';
-    const year = crop.year_key || 'Unknown Year';
-    return `${field} - ${cropName} (${year})`;
-  };
-
-  // Get fields' annual crops for the current year
-  const getAnnualCropOptions = () => {
-    if (!formData.field) return annualCrops;
-    // Filter to show crops for the selected field and year
-    return annualCrops.filter(ac => 
-      ac.field?.id === parseInt(formData.field) && 
-      ac.year_key === (formData.year_key || new Date().getFullYear())
-    );
+  // Get total of all line items
+  const getTotalAmount = () => {
+    return lineItems.reduce((total, li) => {
+      return total + (parseFloat(li.amount) || 0);
+    }, 0);
   };
 
   return (
@@ -280,40 +489,6 @@ const SimpleTransactionForm = () => {
               min="2000"
               max="2100"
             />
-            <small className="field-hint">
-              {formData.field && formData.year_key
-                ? `Year for: ${getFieldCropLabel()}`
-                : 'Enter the year this transaction applies to'}
-            </small>
-          </div>
-          
-          {/* Crop Selection - AnnualCrop (field + crop + year) */}
-          <div className="form-group">
-            <label htmlFor="crops">Which Field+Crop? <span className="required">*</span></label>
-            <select
-              id="crops"
-              name="crops"
-              value={formData.crops || []}
-              onChange={handleCropChange}
-              required
-            >
-              <option value="">-- Select Field + Crop + Year --</option>
-              {getAnnualCropOptions().map(crop => {
-                const field = crop.field?.field_name || 'Unknown Field';
-                const cropName = crop.crop?.crop_name || 'Unknown Crop';
-                const year = crop.year_key || 'Unknown Year';
-                return (
-                  <option key={crop.id} value={crop.id}>
-                    {field} - {cropName} ({year})
-                  </option>
-                );
-              })}
-            </select>
-            <small className="field-hint">
-              {formData.crops && formData.crops.length > 0
-                ? formData.crops.map(id => getAnnualCropLabel(id)).join(', ')
-                : 'Select a field, crop, and year combination'}
-            </small>
           </div>
         </div>
 
@@ -361,23 +536,48 @@ const SimpleTransactionForm = () => {
           </div>
         </div>
 
-        {/* Ledger Automation Section */}
+        {/* Line Items Section */}
+        <div className="form-section">
+          <h3>Line Items</h3>
+          <p className="form-hint">
+            Add one or more line items, each with a field/field+crop, account, and amount.
+            This replaces the single-account, single-amount approach.
+          </p>
+
+          <LineItemList
+            lineItems={lineItems}
+            fields={fields}
+            annualCrops={annualCrops}
+            accounts={accounts}
+            onAdd={handleAddLineItem}
+            onRemove={handleRemoveLineItem}
+            onChange={handleLineItemChange}
+          />
+
+          {lineItems.length > 0 && (
+            <div style={{ backgroundColor: '#f0f0f0', padding: '15px', borderRadius: '5px', marginTop: '15px' }}>
+              <strong>Total Amount: ${getTotalAmount().toFixed(2)}</strong>
+            </div>
+          )}
+        </div>
+
+        {/* Ledger Automation Section (kept for backward compatibility) */}
         <div className="form-section">
           <h3>Accounting (Auto-Ledger)</h3>
           
           <p className="form-hint">
-            Enter the amount and select the account to automatically create ledger entries.
+            Transaction-level account and amount (if provided) will be used if no line items are added.
+            Line items take precedence and create ledger entries per line item.
           </p>
 
           {/* Account Selection */}
           <div className="form-group">
-            <label htmlFor="account">Which Account? <span className="required">*</span></label>
+            <label htmlFor="account">Transaction Account (optional)</label>
             <select
               id="account"
               name="account"
               value={formData.account}
               onChange={handleChange}
-              required
             >
               <option value="">-- Select an Account --</option>
               {accounts.map(account => (
@@ -390,7 +590,7 @@ const SimpleTransactionForm = () => {
 
           {/* Amount Input */}
           <div className="form-group">
-            <label htmlFor="amount">Amount <span className="required">*</span></label>
+            <label htmlFor="amount">Transaction Amount (optional)</label>
             <input
               type="number"
               step="0.01"
@@ -398,11 +598,10 @@ const SimpleTransactionForm = () => {
               name="amount"
               value={formData.amount}
               onChange={handleChange}
-              required
               placeholder="Enter the transaction amount"
             />
             <small className="field-hint">
-              This amount will be automatically recorded in the ledger based on the transaction type
+              If provided and no line items, this will create a single ledger entry
             </small>
           </div>
         </div>
