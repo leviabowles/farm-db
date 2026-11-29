@@ -40,12 +40,13 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         queryset=Field.objects.all(),
         source='field',
         required=False,
-        allow_null=True
+        allow_null=True,
+        write_only=True
     )
     
     class Meta:
         model = TransactionLineItem
-        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field_id', 'field', 'transaction', 'amount']
+        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field_id', 'transaction', 'amount']
         read_only_fields = ['account', 'transaction']
     
     def create(self, validated_data):
