@@ -113,7 +113,6 @@ const TransactionList = () => {
         return {
           ...tx,
           field_name: tx.field_name || 'Unknown Field',
-          account_name: tx.account_name || '-',
           vendor_name: tx.vendor_name || '-',
           amount: totalAmount,
           allAttachments: allAttachments
@@ -181,7 +180,6 @@ const TransactionList = () => {
           <TableHead>
             <TableRow>
               <TableCell>Vendor</TableCell>
-              <TableCell>Account</TableCell>
               <TableCell>Amount</TableCell>
               <TableCell>Date</TableCell>
               <TableCell>Attachments</TableCell>
@@ -197,7 +195,6 @@ const TransactionList = () => {
                 sx={{ cursor: 'pointer' }}
               >
                 <TableCell>{transaction.vendor_name}</TableCell>
-                <TableCell>{transaction.account_name}</TableCell>
                 <TableCell>{typeof transaction.amount === 'number' ? `$${transaction.amount.toFixed(2)}` : transaction.amount}</TableCell>
                 <TableCell>{transaction.paid_date ? new Date(transaction.paid_date).toLocaleDateString() : '-'}</TableCell>
                 <TableCell>
