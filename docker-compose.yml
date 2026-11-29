@@ -39,8 +39,8 @@ services:
       - DBUSER=farm_user
       - DBPW=farm_password
       # Hostname for the MySQL container; needed for both runtime and test execution.
-      - DBHOST=db
-      - DBHOST=db
+      # Using the container name instead of service name (db) since container_name is set
+      - DBHOST=farm-db-mysql-local
     # Apply migrations before starting the development server to ensure DB schema exists.
     # The Django image already starts the development server via its Dockerfile CMD.
     # We rely on the MySQL init script for schema creation, so no automatic migrations here.

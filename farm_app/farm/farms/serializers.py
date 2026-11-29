@@ -36,15 +36,16 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True
     )
-    field = serializers.PrimaryKeyRelatedField(
+    field_id = serializers.PrimaryKeyRelatedField(
         queryset=Field.objects.all(),
+        source='field',
         required=False,
         allow_null=True
     )
     
     class Meta:
         model = TransactionLineItem
-        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field', 'transaction', 'amount']
+        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field_id', 'field', 'transaction', 'amount']
         read_only_fields = ['account', 'transaction']
     
     def create(self, validated_data):
@@ -166,15 +167,30 @@ class TxSerializer(serializers.ModelSerializer):
             for att in attachments
         ]
 
+    def to_internal_value(self, data):
+        """Capture line items data before it's consumed by write_only nested serializer."""
+        # Get raw line_items_create data before validation consumes it
+        self._line_items_create_raw = data.get('line_items_create')
+        return super().to_internal_value(data)
+    
     def create(self, validated_data):
         """Override create to handle crops and line items."""
         # Extract line items for creation (write-only)
-        line_items_data = validated_data.pop('line_items_data', None)
+        # Also remove line_items_data from validated_data to avoid passing it to Transaction.objects.create
+        validated_data.pop('line_items_data', None)
+        line_items_data = getattr(self, '_line_items_create_raw', None)
         
         # Handle transaction_type -> trans_type mapping
         transaction_type = validated_data.pop('transaction_type', None)
         if transaction_type:
             validated_data['trans_type'] = transaction_type
+        
+        # Handle account_id -> account mapping (frontend sends account_id but serializer expects account)
+        account_id = validated_data.pop('account_id', None)
+        if account_id:
+            account = Account.objects.filter(id=account_id).first()
+            if account:
+                validated_data['account'] = account
         
         # Handle annual_crop_ids (preferred - selects from existing AnnualCrop)
         annual_crops = validated_data.pop('annual_crops', [])
@@ -235,15 +251,22 @@ class TxSerializer(serializers.ModelSerializer):
         logger.debug(f"Annual crops after processing: {annual_crops}, field={field}, year_key={year_key}, crops={crops}")
         
         # If line_items_data is provided, create line items with field_year_crop per item
+        # line_items_data is the raw dict data with IDs from to_internal_value capture
         if line_items_data:
             logger.debug(f"Creating {len(line_items_data)} line item(s) with field_year_crop")
+            logger.debug(f"line_items_data content: {line_items_data}")
             from decimal import Decimal
             for line_item_data in line_items_data:
-                # Get fields from the data
-                account = line_item_data.get('account')
-                field_year_crop = line_item_data.get('field_year_crop')
-                field = line_item_data.get('field')
+                # Extract IDs from raw dict data
+                account_id = line_item_data.get('account_id')
+                field_year_crop_id = line_item_data.get('field_year_crop_id')
+                field_id = line_item_data.get('field_id')
                 amount = line_item_data.get('amount')
+                
+                # Get objects from IDs
+                account = Account.objects.filter(id=account_id).first() if account_id else None
+                field_year_crop = AnnualCrop.objects.filter(id=field_year_crop_id).first() if field_year_crop_id else None
+                field = Field.objects.filter(id=field_id).first() if field_id else None
                 
                 if amount and account:
                     line_item = TransactionLineItem.objects.create(
@@ -254,6 +277,8 @@ class TxSerializer(serializers.ModelSerializer):
                         amount=Decimal(str(amount))
                     )
                     logger.debug(f"Created line item: id={line_item.id}, account_id={account.id}, field_year_crop_id={field_year_crop.id if field_year_crop else None}, field_id={field.id if field else None}, amount={amount}")
+                else:
+                    logger.debug(f"Skipping line item - amount={amount}, account={account}")
             
             # Calculate totals for ledger entries
             line_items = TransactionLineItem.objects.filter(transaction=transaction)
@@ -265,34 +290,39 @@ class TxSerializer(serializers.ModelSerializer):
             # Get offset account
             offset_account = Account.objects.first()
             if offset_account:
-                if total_debit > 0:
-                    # Debit the transaction's account, credit offset
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=total_debit,
-                        credit=Decimal('0.00')
-                    )
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=offset_account,
-                        debit=Decimal('0.00'),
-                        credit=total_debit
-                    )
-                if total_credit < 0:
-                    # Credit the transaction's account, debit offset
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=Decimal('0.00'),
-                        credit=abs(total_credit)
-                    )
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=offset_account,
-                        debit=abs(total_credit),
-                        credit=Decimal('0.00')
-                    )
+                # Use transaction.account if available, otherwise use first line item's account
+                tx_account = transaction.account or (line_items.first().account if line_items.exists() else None)
+                if tx_account:
+                    if total_debit > 0:
+                        # Debit the transaction's account, credit offset
+                        LedgerEntry.objects.create(
+                            transaction=transaction,
+                            account=tx_account,
+                            debit=total_debit,
+                            credit=Decimal('0.00')
+                        )
+                        LedgerEntry.objects.create(
+                            transaction=transaction,
+                            account=offset_account,
+                            debit=Decimal('0.00'),
+                            credit=total_debit
+                        )
+                    if total_credit < 0:
+                        # Credit the transaction's account, debit offset
+                        LedgerEntry.objects.create(
+                            transaction=transaction,
+                            account=tx_account,
+                            debit=Decimal('0.00'),
+                            credit=abs(total_credit)
+                        )
+                        LedgerEntry.objects.create(
+                            transaction=transaction,
+                            account=offset_account,
+                            debit=abs(total_credit),
+                            credit=Decimal('0.00')
+                        )
+                else:
+                    logger.warning("No account found for transaction or line items - skipping ledger entry creation")
         
         return transaction
 
@@ -449,7 +479,11 @@ class AnnualCropSerializer(serializers.ModelSerializer):
         """Nest the field and crop serializers for GET requests."""
         representation = super().to_representation(instance)
         representation['field'] = FieldSerializer(instance.field).data if instance.field else None
-        representation['crop'] = CropSerializer(instance.crop).data if instance.crop else None
+        # Handle missing crop gracefully - use try/except since instance.crop accessor raises DoesNotExist
+        try:
+            representation['crop'] = CropSerializer(instance.crop).data if instance.crop_id else None
+        except Crop.DoesNotExist:
+            representation['crop'] = None
         return representation
 
 # Serializer for the newly added Farm model – exposes all columns.
