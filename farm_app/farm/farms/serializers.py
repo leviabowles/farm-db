@@ -172,6 +172,13 @@ class TxSerializer(serializers.ModelSerializer):
         """Capture line items data before it's consumed by write_only nested serializer."""
         # Get raw line_items_create data before validation consumes it
         self._line_items_create_raw = data.get('line_items_create')
+        # Parse JSON string if needed (for multipart/form-data requests)
+        if isinstance(self._line_items_create_raw, str):
+            import json
+            try:
+                self._line_items_create_raw = json.loads(self._line_items_create_raw)
+            except json.JSONDecodeError:
+                pass
         return super().to_internal_value(data)
     
     def create(self, validated_data):
