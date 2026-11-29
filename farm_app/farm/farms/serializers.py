@@ -193,6 +193,9 @@ class TxSerializer(serializers.ModelSerializer):
             if account:
                 validated_data['account'] = account
         
+        # Remove amount field - it's not on the Transaction model (moved to line items)
+        validated_data.pop('amount', None)
+        
         # Handle annual_crop_ids (preferred - selects from existing AnnualCrop)
         annual_crops = validated_data.pop('annual_crops', [])
         
