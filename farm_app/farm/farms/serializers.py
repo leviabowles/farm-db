@@ -29,24 +29,31 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         queryset=Account.objects.all(),
         source='account',
         write_only=True,
-        required=False
+        required=True
     )
     field_year_crop = serializers.PrimaryKeyRelatedField(
         queryset=AnnualCrop.objects.all(),
         required=False,
         allow_null=True
     )
-    transaction_id = serializers.PrimaryKeyRelatedField(
-        queryset=Transaction.objects.all(),
-        source='transaction',
-        write_only=True,
-        required=True
+    field_id = serializers.PrimaryKeyRelatedField(
+        queryset=Field.objects.all(),
+        source='field',
+        required=False,
+        allow_null=True
     )
     
     class Meta:
         model = TransactionLineItem
-        fields = ['id', 'account', 'account_id', 'field_year_crop', 'transaction', 'transaction_id', 'amount']
+        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field_id', 'field', 'transaction', 'amount']
         read_only_fields = ['account', 'transaction']
+    
+    def create(self, validated_data):
+        """Override create to set transaction from context if not provided."""
+        transaction = self.context.get('transaction')
+        if transaction:
+            validated_data['transaction'] = transaction
+        return super().create(validated_data)
 
     def validate_amount(self, value):
         """Ensure amount is positive."""
@@ -76,7 +83,10 @@ class TxSerializer(serializers.ModelSerializer):
     # Expose trans_type for read operations (the actual model field)
     trans_type = serializers.CharField(required=False, allow_null=True)
     
-    # Line items for reading (read-only representation)
+    # Line items for creation (write-only - for POST requests)
+    line_items_create = TransactionLineItemSerializer(many=True, required=False, write_only=True, source='line_items_data')
+    
+    # Line items for reading (read-only representation)  
     line_items = TransactionLineItemSerializer(many=True, read_only=True)
     
     # Amount field - write_only for creating transactions (uses account for ledger automation)
@@ -127,7 +137,7 @@ class TxSerializer(serializers.ModelSerializer):
             'memo', 'create_date', 'update_date',
             'annual_crops', 'doc_file', 'transaction_object_name', 'field_name',
             'vendor_name', 'account_name',
-            'line_items', 'amount', 'display_amount', 'crop_ids', 'annual_crop_ids', 
+            'line_items', 'line_items_create', 'amount', 'display_amount', 'crop_ids', 'annual_crop_ids', 
             'attachments', 'attachment_count', 'attachment_files'
         ]
         read_only_fields = ['create_date', 'update_date', 'line_items', 'annual_crops', 
@@ -157,15 +167,30 @@ class TxSerializer(serializers.ModelSerializer):
             for att in attachments
         ]
 
+    def to_internal_value(self, data):
+        """Capture line items data before it's consumed by write_only nested serializer."""
+        # Get raw line_items_create data before validation consumes it
+        self._line_items_create_raw = data.get('line_items_create')
+        return super().to_internal_value(data)
+    
     def create(self, validated_data):
-        """Override create to automate ledger entry creation and handle crops and attachments."""
-        # Extract amount if provided for ledger automation
-        amount = validated_data.pop('amount', None)
+        """Override create to handle crops and line items."""
+        # Extract line items for creation (write-only)
+        # Also remove line_items_data from validated_data to avoid passing it to Transaction.objects.create
+        validated_data.pop('line_items_data', None)
+        line_items_data = getattr(self, '_line_items_create_raw', None)
         
         # Handle transaction_type -> trans_type mapping
         transaction_type = validated_data.pop('transaction_type', None)
         if transaction_type:
             validated_data['trans_type'] = transaction_type
+        
+        # Handle account_id -> account mapping (frontend sends account_id but serializer expects account)
+        account_id = validated_data.pop('account_id', None)
+        if account_id:
+            account = Account.objects.filter(id=account_id).first()
+            if account:
+                validated_data['account'] = account
         
         # Handle annual_crop_ids (preferred - selects from existing AnnualCrop)
         annual_crops = validated_data.pop('annual_crops', [])
@@ -191,7 +216,6 @@ class TxSerializer(serializers.ModelSerializer):
         import logging
         logger = logging.getLogger(__name__)
         logger.debug(f"Transaction created: id={transaction.id}, account_id={transaction.account_id}, trans_type={transaction.trans_type}")
-        logger.debug(f"Ledger entry condition check: amount={amount}, transaction.account={transaction.account}")
         
         # Process attachments and create TransactionAttachment records
         if attachments:
@@ -226,160 +250,79 @@ class TxSerializer(serializers.ModelSerializer):
         
         logger.debug(f"Annual crops after processing: {annual_crops}, field={field}, year_key={year_key}, crops={crops}")
         
-        # If amount is provided, create ledger entries (both LineItem and LedgerEntry)
-        logger.debug(f"Checking ledger entry condition: amount={amount}, transaction.account={transaction.account}, transaction.account_id={transaction.account_id}")
-        
-        if amount is not None and transaction.account:
+        # If line_items_data is provided, create line items with field_year_crop per item
+        # line_items_data is the raw dict data with IDs from to_internal_value capture
+        if line_items_data:
+            logger.debug(f"Creating {len(line_items_data)} line item(s) with field_year_crop")
+            logger.debug(f"line_items_data content: {line_items_data}")
             from decimal import Decimal
-            amount_decimal = Decimal(str(amount))
-            logger.debug(f"Creating ledger entries: amount_decimal={amount_decimal}, trans_type={transaction.trans_type}")
-            
-            # Get a default offset account (first account by ID)
-            # In real double-entry bookkeeping, this would be a specific account like "Cash" or "Bank"
-            # For now, we'll use the first account available
-            offset_account = Account.objects.first()
-            if not offset_account:
-                logger.warning("No offset account found in database!")
-            else:
-                logger.debug(f"Using offset account: {offset_account.name} (ID: {offset_account.id})")
-            
-            if annual_crops:
-                logger.debug(f"Branch: annual_crops=True, creating entries for {len(annual_crops)} crops")
-                for annual_crop in annual_crops:
-                    # Create TransactionLineItem - ONE per crop for the user-selected account
-                    # (TransactionLineItems show which account/crop has the amount)
-                    TransactionLineItem.objects.create(
+            for line_item_data in line_items_data:
+                # Extract IDs from raw dict data
+                account_id = line_item_data.get('account_id')
+                field_year_crop_id = line_item_data.get('field_year_crop_id')
+                field_id = line_item_data.get('field_id')
+                amount = line_item_data.get('amount')
+                
+                # Get objects from IDs
+                account = Account.objects.filter(id=account_id).first() if account_id else None
+                field_year_crop = AnnualCrop.objects.filter(id=field_year_crop_id).first() if field_year_crop_id else None
+                field = Field.objects.filter(id=field_id).first() if field_id else None
+                
+                if amount and account:
+                    line_item = TransactionLineItem.objects.create(
                         transaction=transaction,
-                        account=transaction.account,
-                        field_year_crop=annual_crop,
-                        amount=amount_decimal
-                    )
-                # Create LedgerEntry records for the ENTIRE transaction (NOT per crop)
-                # For dual-entry: total debits = total credits
-                if transaction.trans_type == 'debit':
-                    # Debit the user-selected account for the total amount
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=amount_decimal,
-                        credit=Decimal('0.00')
-                    )
-                    if offset_account:
-                        # Credit the offset account for the same total amount
-                        LedgerEntry.objects.create(
-                            transaction=transaction,
-                            account=offset_account,
-                            debit=Decimal('0.00'),
-                            credit=amount_decimal
-                        )
-                else:
-                    # Credit the user-selected account for the total amount
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=Decimal('0.00'),
-                        credit=amount_decimal
-                    )
-                    if offset_account:
-                        # Debit the offset account for the same total amount
-                        LedgerEntry.objects.create(
-                            transaction=transaction,
-                            account=offset_account,
-                            debit=amount_decimal,
-                            credit=Decimal('0.00')
-                        )
-            elif field and year_key and crops:
-                logger.debug(f"Branch: field+year_key+crops=True, creating entries for {len(crops)} crops")
-                # Create TransactionLineItem - ONE per crop for the user-selected account
-                for crop in crops:
-                    annual_crop, created = AnnualCrop.objects.get_or_create(
+                        account=account,
+                        field_year_crop=field_year_crop,
                         field=field,
-                        year_key=year_key,
-                        crop=crop
+                        amount=Decimal(str(amount))
                     )
-                    TransactionLineItem.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        field_year_crop=annual_crop,
-                        amount=amount_decimal
-                    )
-                # Create LedgerEntry records for the ENTIRE transaction (NOT per crop)
-                if transaction.trans_type == 'debit':
-                    # Debit the user-selected account for the total amount
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=amount_decimal,
-                        credit=Decimal('0.00')
-                    )
-                    if offset_account:
-                        # Credit the offset account for the same total amount
+                    logger.debug(f"Created line item: id={line_item.id}, account_id={account.id}, field_year_crop_id={field_year_crop.id if field_year_crop else None}, field_id={field.id if field else None}, amount={amount}")
+                else:
+                    logger.debug(f"Skipping line item - amount={amount}, account={account}")
+            
+            # Calculate totals for ledger entries
+            line_items = TransactionLineItem.objects.filter(transaction=transaction)
+            total_debit = sum(li.amount for li in line_items if li.amount > 0)
+            total_credit = sum(li.amount for li in line_items if li.amount < 0)
+            
+            logger.debug(f"Line items total - Debit: {total_debit}, Credit: {total_credit}")
+            
+            # Get offset account
+            offset_account = Account.objects.first()
+            if offset_account:
+                # Use transaction.account if available, otherwise use first line item's account
+                tx_account = transaction.account or (line_items.first().account if line_items.exists() else None)
+                if tx_account:
+                    if total_debit > 0:
+                        # Debit the transaction's account, credit offset
+                        LedgerEntry.objects.create(
+                            transaction=transaction,
+                            account=tx_account,
+                            debit=total_debit,
+                            credit=Decimal('0.00')
+                        )
                         LedgerEntry.objects.create(
                             transaction=transaction,
                             account=offset_account,
                             debit=Decimal('0.00'),
-                            credit=amount_decimal
+                            credit=total_debit
                         )
-                else:
-                    # Credit the user-selected account for the total amount
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=Decimal('0.00'),
-                        credit=amount_decimal
-                    )
-                    if offset_account:
-                        # Debit the offset account for the same total amount
+                    if total_credit < 0:
+                        # Credit the transaction's account, debit offset
                         LedgerEntry.objects.create(
                             transaction=transaction,
-                            account=offset_account,
-                            debit=amount_decimal,
-                            credit=Decimal('0.00')
-                        )
-            else:
-                logger.debug("Branch: No crop association - creating entries without field_year_crop")
-                # No crop association - create ledger entry without field_year_crop
-                # Create TransactionLineItem - ONE for the user-selected account
-                # (TransactionLineItems are NOT dual entry - they just show which account has the amount)
-                TransactionLineItem.objects.create(
-                    transaction=transaction,
-                    account=transaction.account,
-                    field_year_crop=None,
-                    amount=amount_decimal
-                )
-                # Create BOTH LedgerEntry records for dual-entry bookkeeping
-                if transaction.trans_type == 'debit':
-                    # Debit the user-selected account, credit the offset account
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=amount_decimal,
-                        credit=Decimal('0.00')
-                    )
-                    if offset_account:
-                        LedgerEntry.objects.create(
-                            transaction=transaction,
-                            account=offset_account,
+                            account=tx_account,
                             debit=Decimal('0.00'),
-                            credit=amount_decimal
+                            credit=abs(total_credit)
                         )
-                else:
-                    # Credit the user-selected account, debit the offset account
-                    LedgerEntry.objects.create(
-                        transaction=transaction,
-                        account=transaction.account,
-                        debit=Decimal('0.00'),
-                        credit=amount_decimal
-                    )
-                    if offset_account:
                         LedgerEntry.objects.create(
                             transaction=transaction,
                             account=offset_account,
-                            debit=amount_decimal,
+                            debit=abs(total_credit),
                             credit=Decimal('0.00')
                         )
-        else:
-            logger.debug(f"SKIPPING ledger entry creation: amount={amount}, transaction.account={transaction.account}")
+                else:
+                    logger.warning("No account found for transaction or line items - skipping ledger entry creation")
         
         return transaction
 
@@ -536,7 +479,11 @@ class AnnualCropSerializer(serializers.ModelSerializer):
         """Nest the field and crop serializers for GET requests."""
         representation = super().to_representation(instance)
         representation['field'] = FieldSerializer(instance.field).data if instance.field else None
-        representation['crop'] = CropSerializer(instance.crop).data if instance.crop else None
+        # Handle missing crop gracefully - use try/except since instance.crop accessor raises DoesNotExist
+        try:
+            representation['crop'] = CropSerializer(instance.crop).data if instance.crop_id else None
+        except Crop.DoesNotExist:
+            representation['crop'] = None
         return representation
 
 # Serializer for the newly added Farm model – exposes all columns.

@@ -28,6 +28,8 @@ from farms.views import transaction_detail
 # Transaction line item API views
 from farms.views import TransactionLineItemListCreateAPIView
 from farms.views import TransactionLineItemDetailAPIView
+# Additional API views for frontend
+from farms.views import AnnualCropListCreateAPIView, VendorListCreateAPIView, AccountListCreateAPIView
 # Token authentication view provided by DRF
 from rest_framework.authtoken.views import obtain_auth_token
 
@@ -54,6 +56,10 @@ urlpatterns += [
     # Transaction line item API endpoints (without the farms/ prefix)
     path('api/transactions/line-items/', TransactionLineItemListCreateAPIView.as_view(), name='api_transaction_line_items_root'),
     path('api/transactions/line-items/<int:pk>/', TransactionLineItemDetailAPIView.as_view(), name='api_transaction_line_item_detail_root'),
+    # Additional API endpoints for frontend (without the farms/ prefix)
+    path('api/annualcrops/', AnnualCropListCreateAPIView.as_view(), name='api_annualcrops_root'),
+    path('api/vendors/', VendorListCreateAPIView.as_view(), name='api_vendors_root'),
+    path('api/accounts/', AccountListCreateAPIView.as_view(), name='api_accounts_root'),
     # Endpoint for obtaining a token (POST username/password)
     path('api-token-auth/', obtain_auth_token, name='api_token_auth'),
 ]

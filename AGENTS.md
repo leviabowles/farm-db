@@ -208,11 +208,50 @@ Manually run the SQL on the database server (or in dev, run it locally).
 - `/api/fields/` - Field CRUD
 - `/api/annualcrops/` - AnnualCrop CRUD
 - `/api/farms/` - Farm CRUD
+- `/api/vendors/` - Vendor CRUD
+- `/api/accounts/` - Account CRUD
 - `/api-token-auth/` - Token authentication
 
 ### Frontend API
-- React app at port 8300
-- Connects to backend at: `http://172.17.0.1:8800/farms`
+- React app at port 8300 (production) or port 3000 (development)
+- Connects to backend at: `http://172.17.0.1:8800/farms` (production) or `http://localhost:8000/farms` (development)
+
+---
+
+## Line Item Support
+
+### Overview
+The transaction form now supports creating multiple line items for ledger entries. Each line item includes:
+- **Field**: The field where the activity occurred
+- **Year/Crop**: The annual crop combination for the field
+- **Account**: The ledger account to post the transaction
+- **Amount**: The transaction amount for that line item
+
+### Frontend Implementation
+- `LineItem` component (lines 142-178 in `SimpleTransactionForm.js`): Individual line item form controls
+- `LineItemList` component (lines 547-549 in `SimpleTransactionForm.js`): Manages multiple line items with add/remove functionality
+
+### API Usage
+The frontend sends a `line_items_create` array to the backend:
+```json
+{
+  "transaction_type": "debit",
+  "vendor": 1,
+  "line_items_create": [
+    {
+      "field_id": 346,
+      "field_year_crop_id": 1,
+      "account_id": 5,
+      "amount": 150.00
+    }
+  ]
+}
+```
+
+### Backend Support
+The Django backend accepts `line_items_create` in transaction POST requests and creates:
+- `TransactionLineItem` records for each line item
+- `LedgerEntry` records based on account assignments
 
 ---
 

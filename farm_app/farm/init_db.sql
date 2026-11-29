@@ -327,6 +327,7 @@ CREATE TABLE `farms_transactionlineitem` (
   `transaction_id` int NOT NULL,
   `account_id` int NOT NULL,
   `field_year_crop_id` int DEFAULT NULL,
+  `field_id` int DEFAULT NULL,
   `amount` decimal(15,2) NOT NULL,
   `create_date` datetime NOT NULL,
   `update_date` datetime NOT NULL,
@@ -334,8 +335,10 @@ CREATE TABLE `farms_transactionlineitem` (
   KEY `fk_line_tx` (`transaction_id`),
   KEY `fk_line_acc` (`account_id`),
   KEY `fk_line_crop` (`field_year_crop_id`),
+  KEY `fk_line_field` (`field_id`),
   CONSTRAINT `fk_line_acc` FOREIGN KEY (`account_id`) REFERENCES `farms_account` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_line_crop` FOREIGN KEY (`field_year_crop_id`) REFERENCES `field_year_crop` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_line_field` FOREIGN KEY (`field_id`) REFERENCES `field` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_line_tx` FOREIGN KEY (`transaction_id`) REFERENCES `field_year_transaction` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=206 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

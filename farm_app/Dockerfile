@@ -16,6 +16,7 @@ RUN mkdir -p /app/media && chmod -R 755 /app/media
 # Copy the Django application source code and requirements into the image
 # The build context will be set to the repository root, so we copy from there.
 COPY farm_app/farm/ ./
+COPY farm_app/docker-startup.sh ./
 COPY requirements.txt .
 
 # Install Python dependencies from requirements.txt (ensures versions match host)
@@ -24,5 +25,9 @@ RUN pip3 install --no-cache-dir -r requirements.txt
 # Expose the default Django development server port
 EXPOSE 8000
 
-# Default command runs the Django development server
-CMD ["python3", "manage.py", "runserver", "0.0.0.0:8000"]
+# Copy startup script and make it executable (from farm_appfolder in context root)
+COPY farm_app/docker-startup.sh /usr/local/bin/docker-startup.sh
+RUN chmod +x /usr/local/bin/docker-startup.sh
+
+# Default command runs the Django development server with custom startup script
+CMD ["/usr/local/bin/docker-startup.sh"]
