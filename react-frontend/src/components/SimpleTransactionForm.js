@@ -52,7 +52,7 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
             type="radio"
             name={`useFieldYearCrop_${index}`}
             checked={useFieldYearCrop}
-            onChange={() => onChange(index, { ...lineItem, field_year_crop_id: lineItem.field_year_crop_id || null, field_id: null })}
+            onChange={() => onChange(index, { ...lineItem, field_id: null })}
           />
           Specific Field + Crop + Year
         </label>
@@ -61,7 +61,7 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
             type="radio"
             name={`useFieldYearCrop_${index}`}
             checked={!useFieldYearCrop}
-            onChange={() => onChange(index, { ...lineItem, field_id: lineItem.field_id || null, field_year_crop_id: null })}
+            onChange={() => onChange(index, { ...lineItem, field_year_crop_id: null })}
           />
           Direct Field Only
         </label>
