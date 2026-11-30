@@ -17,6 +17,13 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
     }
   }, [lineItem.field_year_crop_id]);
 
+  // When field_id is set directly, auto-switch to Direct Field Only mode
+  useEffect(() => {
+    if (useFieldYearCrop && lineItem.field_id && !lineItem.field_year_crop_id) {
+      setUseFieldYearCrop(false);
+    }
+  }, [lineItem.field_id]);
+
   const handleFieldChange = (e) => {
     const fieldId = parseInt(e.target.value, 10);
     onChange(index, { ...lineItem, field_id: fieldId, field_year_crop_id: null });
@@ -24,6 +31,8 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
 
   const handleFieldYearCropChange = (e) => {
     const fyCropId = parseInt(e.target.value, 10);
+    // When selecting a field+crop+year, also enable that mode
+    setUseFieldYearCrop(true);
     onChange(index, { ...lineItem, field_year_crop_id: fyCropId, field_id: null });
   };
 
@@ -85,21 +94,23 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
         </label>
       </div>
 
-      {/* Field selection (always visible) */}
-      <div className="form-group">
-        <label htmlFor={`line_field_${index}`}>Field: <span className="required">*</span></label>
-        <select
-          id={`line_field_${index}`}
-          value={lineItem.field_id || ''}
-          onChange={handleFieldChange}
-          required
-        >
-          <option value="">-- Select a Field --</option>
-          {fields.map(field => (
-            <option key={field.id} value={field.id}>{field.field_name}</option>
-          ))}
-        </select>
-      </div>
+      {/* Field selection (visible when useFieldYearCrop is false) */}
+      {!useFieldYearCrop && (
+        <div className="form-group">
+          <label htmlFor={`line_field_${index}`}>Field: <span className="required">*</span></label>
+          <select
+            id={`line_field_${index}`}
+            value={lineItem.field_id || ''}
+            onChange={handleFieldChange}
+            required
+          >
+            <option value="">-- Select a Field --</option>
+            {fields.map(field => (
+              <option key={field.id} value={field.id}>{field.field_name}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Field+Crop selection (only when useFieldYearCrop is true) */}
       {useFieldYearCrop && (
