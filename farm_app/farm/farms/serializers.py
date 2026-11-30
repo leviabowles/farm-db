@@ -25,6 +25,7 @@ class AccountSerializer(serializers.ModelSerializer):
 class TransactionLineItemSerializer(serializers.ModelSerializer):
     """Serializer for TransactionLineItem model."""
     account = AccountSerializer(read_only=True)
+    account_name = serializers.CharField(source='account.name', read_only=True)
     account_id = serializers.PrimaryKeyRelatedField(
         queryset=Account.objects.all(),
         source='account',
@@ -36,6 +37,7 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True
     )
+    field_year_crop_name = serializers.CharField(source='field_year_crop', read_only=True)
     field_id = serializers.PrimaryKeyRelatedField(
         queryset=Field.objects.all(),
         source='field',
@@ -43,10 +45,11 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         allow_null=True,
         write_only=True
     )
+    field_name = serializers.CharField(source='field.field_name', read_only=True)
     
     class Meta:
         model = TransactionLineItem
-        fields = ['id', 'account', 'account_id', 'field_year_crop', 'field_id', 'transaction', 'amount']
+        fields = ['id', 'account', 'account_id', 'account_name', 'field_year_crop', 'field_year_crop_name', 'field_id', 'field_name', 'transaction', 'amount']
         read_only_fields = ['account', 'transaction']
     
     def create(self, validated_data):

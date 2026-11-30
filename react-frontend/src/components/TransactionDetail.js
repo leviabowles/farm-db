@@ -197,6 +197,7 @@ function TransactionDetail() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell>Field / Crop</TableCell>
                 <TableCell>Account</TableCell>
                 <TableCell>Amount</TableCell>
               </TableRow>
@@ -205,13 +206,14 @@ function TransactionDetail() {
               {transaction.line_items && transaction.line_items.length > 0 ? (
                 transaction.line_items.map((item) => (
                   <TableRow key={item.id}>
-                    <TableCell>{item.account_name || `Account #${item.account}`}</TableCell>
+                    <TableCell>{item.field_name || item.field_year_crop_name || '-'}</TableCell>
+                    <TableCell>{item.account_name || '-'}</TableCell>
                     <TableCell>${parseFloat(item.amount || 0).toFixed(2)}</TableCell>
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={2}>No line items</TableCell>
+                  <TableCell colSpan={3}>No line items</TableCell>
                 </TableRow>
               )}
             </TableBody>
