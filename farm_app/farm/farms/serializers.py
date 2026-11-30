@@ -64,6 +64,16 @@ class TransactionLineItemSerializer(serializers.ModelSerializer):
         if value <= 0:
             raise serializers.ValidationError("Amount must be positive.")
         return value
+    
+    def validate(self, attrs):
+        """Ensure at least one of field_id or field_year_crop_id is set."""
+        field_id = attrs.get('field_id')
+        field_year_crop = attrs.get('field_year_crop')
+        
+        if not field_id and not field_year_crop:
+            raise serializers.ValidationError("At least one of field or field+crop+year must be selected.")
+        
+        return attrs
 
 
 class TxSerializer(serializers.ModelSerializer):

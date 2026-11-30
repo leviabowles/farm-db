@@ -6,7 +6,7 @@ import './TransactionForm.css';
 
 // Line Item Component
 const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, onRemove }) => {
-  const [useFieldYearCrop, setUseFieldYearCrop] = useState(false);
+  const useFieldYearCrop = !!lineItem.field_year_crop_id;
 
   const handleFieldChange = (e) => {
     const fieldId = parseInt(e.target.value, 10);
@@ -52,7 +52,7 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
             type="radio"
             name={`useFieldYearCrop_${index}`}
             checked={useFieldYearCrop}
-            onChange={() => setUseFieldYearCrop(true)}
+            onChange={() => onChange(index, { ...lineItem, field_year_crop_id: lineItem.field_year_crop_id || null, field_id: null })}
           />
           Specific Field + Crop + Year
         </label>
@@ -61,7 +61,7 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
             type="radio"
             name={`useFieldYearCrop_${index}`}
             checked={!useFieldYearCrop}
-            onChange={() => setUseFieldYearCrop(false)}
+            onChange={() => onChange(index, { ...lineItem, field_id: lineItem.field_id || null, field_year_crop_id: null })}
           />
           Direct Field Only
         </label>
@@ -353,7 +353,7 @@ const SimpleTransactionForm = () => {
 
       // Validate that all line items have account and amount
       const allLineItemsValid = lineItems.every(li => 
-        li.account_id && 
+        li.account_id != null && 
         li.amount && 
         parseFloat(li.amount) > 0
       );
