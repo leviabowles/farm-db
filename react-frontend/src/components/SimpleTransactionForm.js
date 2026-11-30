@@ -10,10 +10,13 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
   // when the radio buttons are clicked
   const [useFieldYearCrop, setUseFieldYearCrop] = useState(!!lineItem.field_year_crop_id);
 
-  // Sync local state with prop changes from parent
+  // Sync local state with prop changes from parent when editing
+  // Only sync if useFieldYearCrop wasn't explicitly set by the user
   useEffect(() => {
-    if (useFieldYearCrop !== !!lineItem.field_year_crop_id) {
-      setUseFieldYearCrop(!!lineItem.field_year_crop_id);
+    // Only sync if we're in Direct Field Only mode (useFieldYearCrop is false)
+    // and the prop has field_year_crop_id set (editing existing data)
+    if (!useFieldYearCrop && lineItem.field_year_crop_id) {
+      setUseFieldYearCrop(true);
     }
   }, [lineItem.field_year_crop_id]);
 
