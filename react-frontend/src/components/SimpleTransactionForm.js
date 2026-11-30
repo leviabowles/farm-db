@@ -6,7 +6,16 @@ import './TransactionForm.css';
 
 // Line Item Component
 const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, onRemove }) => {
-  const useFieldYearCrop = !!lineItem.field_year_crop_id;
+  // Use a local state for the toggle because we need to manually control it
+  // when the radio buttons are clicked
+  const [useFieldYearCrop, setUseFieldYearCrop] = useState(!!lineItem.field_year_crop_id);
+
+  // Sync local state with prop changes from parent
+  useEffect(() => {
+    if (useFieldYearCrop !== !!lineItem.field_year_crop_id) {
+      setUseFieldYearCrop(!!lineItem.field_year_crop_id);
+    }
+  }, [lineItem.field_year_crop_id]);
 
   const handleFieldChange = (e) => {
     const fieldId = parseInt(e.target.value, 10);
@@ -16,6 +25,15 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
   const handleFieldYearCropChange = (e) => {
     const fyCropId = parseInt(e.target.value, 10);
     onChange(index, { ...lineItem, field_year_crop_id: fyCropId, field_id: null });
+  };
+
+  const handleUseFieldYearCropChange = (enable) => {
+    setUseFieldYearCrop(enable);
+    if (enable) {
+      onChange(index, { ...lineItem, field_id: null });
+    } else {
+      onChange(index, { ...lineItem, field_year_crop_id: null });
+    }
   };
 
   const handleAccountChange = (e) => {
@@ -52,7 +70,7 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
             type="radio"
             name={`useFieldYearCrop_${index}`}
             checked={useFieldYearCrop}
-            onChange={() => onChange(index, { ...lineItem, field_id: null })}
+            onChange={() => handleUseFieldYearCropChange(true)}
           />
           Specific Field + Crop + Year
         </label>
@@ -61,7 +79,7 @@ const LineItem = ({ lineItem, index, fields, annualCrops, accounts, onChange, on
             type="radio"
             name={`useFieldYearCrop_${index}`}
             checked={!useFieldYearCrop}
-            onChange={() => onChange(index, { ...lineItem, field_year_crop_id: null })}
+            onChange={() => handleUseFieldYearCropChange(false)}
           />
           Direct Field Only
         </label>
